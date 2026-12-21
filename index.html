@@ -1,0 +1,498 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark" data-palette="aurora">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="description" content="Drop any poster, PDF, text file, or notice and extract clean, editable calendar events with zero-API local processing or optional Gemini AI.">
+  <meta name="theme-color" content="#070817">
+  <title>Notice2Cal — Poster, PDF &amp; Notice to Calendar</title>
+  <!-- Pre-paint bootstrap: apply saved theme & palette BEFORE first paint to prevent flashing -->
+  <script>
+    (function () {
+      var colors = {
+        aurora: { dark: '#070817', light: '#f2f5ff' },
+        sunset: { dark: '#130812', light: '#fff6f2' },
+        emerald: { dark: '#041315', light: '#f0fdfb' },
+        burgundy: { dark: '#14050b', light: '#fdf7f2' }
+      };
+      try {
+        var raw = localStorage.getItem('notice2cal.prefs.v2') || localStorage.getItem('notice2cal.prefs.v1');
+        var prefs = raw ? JSON.parse(raw) : {};
+        var theme = prefs && prefs.theme === 'light' ? 'light' : 'dark';
+        var palette = prefs && colors[prefs.palette] ? prefs.palette : 'aurora';
+        document.documentElement.dataset.theme = theme;
+        document.documentElement.dataset.palette = palette;
+        var meta = document.querySelector('meta[name="theme-color"]');
+        if (meta) meta.setAttribute('content', colors[palette][theme]);
+      } catch (e) {
+        document.documentElement.dataset.theme = 'dark';
+        document.documentElement.dataset.palette = 'aurora';
+      }
+    })();
+  </script>
+  <link rel="manifest" href="./manifest.json">
+  <link rel="icon" type="image/svg+xml" href="./assets/icon.svg">
+  <link rel="apple-touch-icon" href="./assets/icon.svg">
+  <link rel="stylesheet" href="./css/styles.css">
+</head>
+<body>
+  <!-- Ambient Mesh Gradient Orbs -->
+  <div class="ambient-backdrop" aria-hidden="true">
+    <div class="ambient-orb orb-1"></div>
+    <div class="ambient-orb orb-2"></div>
+    <div class="ambient-orb orb-3"></div>
+    <div class="ambient-orb orb-4"></div>
+  </div>
+
+  <div class="app-shell">
+    <!-- Sticky Frosted Glass Header -->
+    <header class="app-header glass">
+      <div class="header-top">
+        <div class="brand">
+          <svg class="brand-logo" viewBox="0 0 128 128" width="42" height="42" aria-hidden="true">
+            <defs>
+              <linearGradient id="hdr-bg" x1="0%" y1="0%" x2="100%" y2="100%">
+                <stop offset="0%" stop-color="#4f46e5"/>
+                <stop offset="52%" stop-color="#9333ea"/>
+                <stop offset="100%" stop-color="#06b6d4"/>
+              </linearGradient>
+              <linearGradient id="hdr-glass" x1="0%" y1="0%" x2="100%" y2="100%">
+                <stop offset="0%" stop-color="#ffffff" stop-opacity="0.38"/>
+                <stop offset="100%" stop-color="#e0e7ff" stop-opacity="0.14"/>
+              </linearGradient>
+              <linearGradient id="hdr-top" x1="0%" y1="0%" x2="100%" y2="0%">
+                <stop offset="0%" stop-color="#e0e7ff" stop-opacity="0.94"/>
+                <stop offset="100%" stop-color="#a5f3fc" stop-opacity="0.9"/>
+              </linearGradient>
+            </defs>
+            <rect width="128" height="128" rx="30" fill="url(#hdr-bg)"/>
+            <rect x="21" y="29" width="86" height="78" rx="16" fill="url(#hdr-glass)" stroke="#ffffff" stroke-opacity="0.58" stroke-width="2.5"/>
+            <path d="M21 45c0-8.84 7.16-16 16-16h54c8.84 0 16 7.16 16 16v11H21V45z" fill="url(#hdr-top)"/>
+            <rect x="39" y="18" width="10" height="20" rx="5" fill="#ffffff"/>
+            <rect x="79" y="18" width="10" height="20" rx="5" fill="#ffffff"/>
+            <path d="M36 70h22M36 82h16M36 94h24" stroke="#ffffff" stroke-opacity="0.82" stroke-width="5" stroke-linecap="round"/>
+            <rect x="68" y="65" width="27" height="29" rx="8" fill="#0f172a" fill-opacity="0.38" stroke="#67e8f9" stroke-width="2.5"/>
+            <path d="M75.5 79.5l4.5 4.5 9-9.5" fill="none" stroke="#6ee7b7" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>
+            <path d="M101 16l2 5.5 5.5 2-5.5 2L101 31l-2-5.5-5.5-2 5.5-2z" fill="#ffffff" fill-opacity="0.92"/>
+          </svg>
+          <div class="brand-text">
+            <h1 class="brand-title">Notice2Cal</h1>
+            <p class="brand-tagline">Drop any poster, PDF, text file, or notice → get clean calendar events.</p>
+          </div>
+        </div>
+
+        <div class="header-actions">
+          <div class="header-palette-swatches" role="group" aria-label="Color palette">
+            <button type="button" class="palette-dot" data-palette-pick="aurora" style="background: linear-gradient(135deg, #4f46e5, #9333ea, #06b6d4);" aria-label="Aurora Glass palette" title="Aurora Glass"></button>
+            <button type="button" class="palette-dot" data-palette-pick="sunset" style="background: linear-gradient(135deg, #c2410c, #e11d48, #e879f9);" aria-label="Sunset Coral palette" title="Sunset Coral"></button>
+            <button type="button" class="palette-dot" data-palette-pick="emerald" style="background: linear-gradient(135deg, #047857, #0f766e, #38bdf8);" aria-label="Emerald Ocean palette" title="Emerald Ocean"></button>
+            <button type="button" class="palette-dot" data-palette-pick="burgundy" style="background: linear-gradient(135deg, #6d102c, #9f1239, #d97706);" aria-label="Burgundy Gold palette" title="Burgundy Gold"></button>
+          </div>
+
+          <button type="button" id="btn-theme-toggle" class="icon-btn" aria-label="Switch to light theme" title="Light theme">
+            <svg id="icon-sun" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <circle cx="12" cy="12" r="4"/>
+              <path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"/>
+            </svg>
+            <svg id="icon-moon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" hidden>
+              <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/>
+            </svg>
+          </button>
+
+          <button type="button" id="btn-open-settings" class="icon-btn" aria-label="Open settings" title="Settings">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <circle cx="12" cy="12" r="3"/>
+              <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.6.85 1 1.51 1H21a2 2 0 1 1 0 4h-.09c-.66 0-1.25.4-1.51 1z"/>
+            </svg>
+          </button>
+        </div>
+      </div>
+
+      <!-- Two-Part Controls: Input Tabs + Extraction Engine Switch -->
+      <div class="controls-bar">
+        <nav aria-label="Input source">
+          <div class="mode-tabs" role="tablist">
+            <button type="button" class="mode-tab active" role="tab" id="tab-file" data-input-tab="file" aria-selected="true" aria-controls="panel-file-input">
+              Upload File
+            </button>
+            <button type="button" class="mode-tab" role="tab" id="tab-text" data-input-tab="text" aria-selected="false" aria-controls="panel-text-input" tabindex="-1">
+              Paste Notice
+            </button>
+            <button type="button" class="mode-tab" role="tab" id="tab-json" data-input-tab="json" aria-selected="false" aria-controls="panel-json-input" tabindex="-1">
+              Paste JSON
+            </button>
+          </div>
+        </nav>
+
+        <div id="engine-switch-wrap" class="engine-switch-wrap" role="group" aria-label="Extraction engine">
+          <div class="engine-switch">
+            <button type="button" id="engine-local" class="engine-pill active" data-engine="local" aria-pressed="true">
+              Local (Zero-API)
+            </button>
+            <button type="button" id="engine-ai" class="engine-pill" data-engine="ai" aria-pressed="false">
+              AI Mode (Gemini)
+            </button>
+          </div>
+        </div>
+      </div>
+    </header>
+
+    <main class="app-main">
+      <!-- Inline Error & Info Banners -->
+      <div id="error-banner-slot" hidden></div>
+      <div id="info-banner-slot" hidden></div>
+
+      <!-- Tab 1: Upload File (Image / PDF / TXT / MD) -->
+      <section id="panel-file-input" class="panel glass" role="tabpanel" aria-labelledby="tab-file">
+        <div id="upload-dropzone" class="dropzone">
+          <input
+            id="file-input"
+            class="sr-only"
+            type="file"
+            accept=".png,.jpg,.jpeg,.webp,.pdf,.txt,.md,.markdown,image/png,image/jpeg,image/webp,application/pdf,text/plain,text/markdown"
+          >
+
+          <div id="dropzone-prompt" class="dropzone-prompt">
+            <div class="dropzone-icon" aria-hidden="true">
+              <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/>
+                <polyline points="17 8 12 3 7 8"/>
+                <line x1="12" y1="3" x2="12" y2="15"/>
+              </svg>
+            </div>
+            <p class="dropzone-title">Drag &amp; drop a file here, or press <kbd>Ctrl</kbd>+<kbd>V</kbd> to paste an image</p>
+            <p class="dropzone-subtitle">PNG, JPG, WebP, PDF (digital &amp; scanned) up to 10 MB · TXT, MD up to 2 MB</p>
+            <button type="button" id="btn-browse-file" class="btn btn-secondary">
+              Browse File
+            </button>
+          </div>
+
+          <div id="file-preview-card" class="preview-card" hidden>
+            <img id="preview-thumbnail" class="preview-thumb" src="" alt="Uploaded preview" hidden>
+            <div id="preview-file-badge" class="preview-file-badge" hidden></div>
+            <div class="preview-info">
+              <p id="preview-name" class="preview-name"></p>
+              <p id="preview-meta" class="preview-meta"></p>
+              <p id="preview-snippet" class="preview-snippet" hidden></p>
+            </div>
+            <button type="button" id="btn-remove-file" class="btn btn-ghost btn-sm btn-danger-hover">
+              Remove
+            </button>
+          </div>
+        </div>
+
+        <p id="engine-hint-file" class="mode-hint">
+          Local mode runs in-browser (PDF.js for digital PDFs, Tesseract.js for images/scans, File API for TXT/MD) — zero API setup.
+        </p>
+
+        <div class="panel-actions">
+          <button type="button" id="btn-extract-file" class="btn btn-primary" disabled>
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M12 2L14.5 9.5L22 12L14.5 14.5L12 22L9.5 14.5L2 12L9.5 9.5L12 2z"/>
+            </svg>
+            <span id="btn-extract-file-label">Extract Events</span>
+          </button>
+          <button type="button" id="btn-load-sample" class="btn btn-secondary">
+            Load Sample Timetable
+          </button>
+        </div>
+
+        <div id="extraction-progress" class="progress-wrap" hidden>
+          <div class="progress-meta">
+            <span id="progress-status-text" aria-live="polite">Preparing...</span>
+            <span id="progress-pct" class="mono">0%</span>
+          </div>
+          <div class="progress-track" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0">
+            <div id="progress-bar-fill" class="progress-fill"></div>
+          </div>
+        </div>
+      </section>
+
+      <!-- Tab 2: Paste Notice Text -->
+      <section id="panel-text-input" class="panel glass" role="tabpanel" aria-labelledby="tab-text" hidden>
+        <div class="field">
+          <div class="label-row">
+            <label for="notice-text-textarea" class="field-label">Paste WhatsApp forward, Telegram notice, email, or Markdown text</label>
+            <span id="notice-char-count" class="char-counter">0 chars</span>
+          </div>
+          <textarea
+            id="notice-text-textarea"
+            class="textarea textarea-notice"
+            placeholder="Paste any raw announcement here...&#10;&#10;Example:&#10;*AI Systems Workshop*&#10;Date: 22nd of December, twenty twenty-six&#10;Time: 10 AM onwards | Seminar Hall B&#10;Register: [RSVP Form](https://forms.gle/example)"
+          ></textarea>
+        </div>
+
+        <p id="engine-hint-text" class="mode-hint">
+          Local mode parses Markdown links, WhatsApp *bold* formatting, and pure-word or mixed dates right in your browser.
+        </p>
+
+        <div class="panel-actions">
+          <button type="button" id="btn-extract-text" class="btn btn-primary">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M12 2L14.5 9.5L22 12L14.5 14.5L12 22L9.5 14.5L2 12L9.5 9.5L12 2z"/>
+            </svg>
+            <span id="btn-extract-text-label">Extract Events</span>
+          </button>
+          <button type="button" id="btn-load-sample-notice" class="btn btn-secondary">
+            Load Sample Notice
+          </button>
+          <button type="button" id="btn-clear-notice-text" class="btn btn-ghost">
+            Clear
+          </button>
+        </div>
+
+        <div id="text-extraction-progress" class="progress-wrap" hidden>
+          <div class="progress-meta">
+            <span id="text-progress-status" aria-live="polite">Analyzing text...</span>
+            <span id="text-progress-pct" class="mono">0%</span>
+          </div>
+          <div class="progress-track" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0">
+            <div id="text-progress-fill" class="progress-fill"></div>
+          </div>
+        </div>
+      </section>
+
+      <!-- Tab 3: Paste JSON -->
+      <section id="panel-json-input" class="panel glass" role="tabpanel" aria-labelledby="tab-json" hidden>
+        <div class="field">
+          <div class="label-row">
+            <label for="json-input-textarea" class="field-label">Paste Notice2Cal JSON (Markdown fences stripped automatically)</label>
+            <button type="button" id="btn-insert-sample-json" class="link-btn">Insert Sample JSON</button>
+          </div>
+          <textarea
+            id="json-input-textarea"
+            class="textarea textarea-mono"
+            rows="9"
+            spellcheck="false"
+            placeholder='{
+  "source_type": "timetable",
+  "events": [
+    {
+      "title": "Design Systems Meetup",
+      "date": "22nd of December, twenty twenty-six",
+      "all_day": false,
+      "start_time": "10:00",
+      "end_time": "11:30",
+      "venue": "Auditorium A",
+      "description": "Free entry. Bring student ID.",
+      "registration_url": "https://forms.gle/example",
+      "confidence_note": null
+    }
+  ]
+}'
+          ></textarea>
+        </div>
+
+        <div class="panel-actions">
+          <button type="button" id="btn-parse-json" class="btn btn-primary">
+            Parse JSON
+          </button>
+        </div>
+      </section>
+
+      <!-- Editable Results Panel -->
+      <section id="results-section" class="results-section" aria-label="Extracted events" hidden>
+        <div class="results-toolbar glass">
+          <div class="results-summary">
+            <div class="source-badge">
+              <label for="source-type-select" class="sr-only">Source type</label>
+              <select id="source-type-select" class="select select-compact" aria-label="Source type">
+                <option value="poster">Poster</option>
+                <option value="timetable">Timetable</option>
+                <option value="notice">Notice</option>
+                <option value="pdf">PDF</option>
+                <option value="text">Text</option>
+                <option value="other">Other</option>
+              </select>
+            </div>
+            <span id="event-count" class="count-pill mono">0 events</span>
+          </div>
+
+          <div class="bulk-actions">
+            <button type="button" id="btn-download-all-ics" class="btn btn-primary btn-sm">
+              Download All (.ics)
+            </button>
+            <button type="button" id="btn-copy-json" class="btn btn-secondary btn-sm">
+              Copy JSON
+            </button>
+            <button type="button" id="btn-add-event" class="btn btn-secondary btn-sm">
+              + Add Event
+            </button>
+            <button type="button" id="btn-clear-all" class="btn btn-ghost btn-sm btn-danger-hover">
+              Clear All
+            </button>
+          </div>
+        </div>
+
+        <div id="results-empty" class="empty-state glass" hidden>
+          <p>No event cards right now. Click <strong>+ Add Event</strong> or extract another notice.</p>
+        </div>
+
+        <div id="events-list" class="events-list"></div>
+
+        <!-- Collapsible Raw Extracted Text Drawer -->
+        <details id="raw-ocr-drawer" class="raw-drawer glass" hidden>
+          <summary class="raw-drawer-summary">
+            <span>View Raw Extracted Text</span>
+            <button type="button" id="btn-copy-raw-ocr" class="btn btn-secondary btn-xs">
+              Copy Raw Text
+            </button>
+          </summary>
+          <pre id="raw-ocr-text" class="raw-ocr-pre"></pre>
+        </details>
+      </section>
+    </main>
+
+    <footer class="app-footer">
+      <p>Notice2Cal runs client-side with zero login. Edits, theme, and palette auto-save locally in your browser.</p>
+    </footer>
+  </div>
+
+  <!-- Settings Modal -->
+  <div id="settings-modal" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="settings-modal-title" hidden>
+    <div class="modal-card glass-strong">
+      <div class="modal-header">
+        <h2 id="settings-modal-title" class="modal-title">Settings</h2>
+        <button type="button" class="icon-btn" data-modal-close aria-label="Close settings">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M18 6L6 18M6 6l12 12"/>
+          </svg>
+        </button>
+      </div>
+
+      <form id="settings-form" class="modal-body">
+        <!-- Color Palette Picker (live preview) -->
+        <fieldset class="fieldset">
+          <legend class="field-label">Color Palette</legend>
+          <div class="palette-grid">
+            <button type="button" class="palette-card" data-settings-palette="aurora">
+              <span class="palette-swatch" style="background: linear-gradient(135deg, #4f46e5 0%, #9333ea 52%, #06b6d4 100%);"></span>
+              <span>Aurora Glass</span>
+            </button>
+            <button type="button" class="palette-card" data-settings-palette="sunset">
+              <span class="palette-swatch" style="background: linear-gradient(135deg, #c2410c 0%, #e11d48 54%, #e879f9 100%);"></span>
+              <span>Sunset Coral</span>
+            </button>
+            <button type="button" class="palette-card" data-settings-palette="emerald">
+              <span class="palette-swatch" style="background: linear-gradient(135deg, #047857 0%, #0f766e 50%, #38bdf8 100%);"></span>
+              <span>Emerald Ocean</span>
+            </button>
+            <button type="button" class="palette-card" data-settings-palette="burgundy">
+              <span class="palette-swatch" style="background: linear-gradient(135deg, #6d102c 0%, #9f1239 54%, #d97706 100%);"></span>
+              <span>Burgundy Gold</span>
+            </button>
+          </div>
+        </fieldset>
+
+        <div class="settings-row-2">
+          <div class="field">
+            <label for="setting-theme" class="field-label">Theme</label>
+            <select id="setting-theme" class="select">
+              <option value="dark">Dark (Default)</option>
+              <option value="light">Light</option>
+            </select>
+          </div>
+
+          <div class="field">
+            <label for="setting-date-order" class="field-label">Numeric Date Order</label>
+            <select id="setting-date-order" class="select">
+              <option value="DMY">DMY — Day / Month / Year</option>
+              <option value="MDY">MDY — Month / Day / Year</option>
+            </select>
+          </div>
+        </div>
+
+        <fieldset class="fieldset">
+          <legend class="field-label">AI Routing</legend>
+          <div class="radio-group">
+            <label class="radio-option" for="auth-mode-direct">
+              <input id="auth-mode-direct" type="radio" name="aiAuthMode" value="direct" checked>
+              <span>Direct Browser Key <small>(localStorage)</small></span>
+            </label>
+            <label class="radio-option" for="auth-mode-proxy">
+              <input id="auth-mode-proxy" type="radio" name="aiAuthMode" value="proxy">
+              <span>Custom Serverless Proxy URL</span>
+            </label>
+          </div>
+        </fieldset>
+
+        <div id="setting-api-key-group" class="field">
+          <label for="setting-api-key" class="field-label">Gemini API Key</label>
+          <div class="input-with-inline-btns">
+            <input id="setting-api-key" class="input input-mono" type="password" autocomplete="off" spellcheck="false" placeholder="AIza..." data-autofocus>
+            <button type="button" id="btn-toggle-key-visibility" class="btn btn-secondary btn-sm">Show</button>
+            <button type="button" id="btn-clear-api-key" class="btn btn-ghost btn-sm btn-danger-hover">Clear</button>
+          </div>
+          <p class="field-help">
+            Stored strictly in browser localStorage and sent only to Google's Gemini API (free-tier prompts may be used by Google per their terms).
+          </p>
+        </div>
+
+        <div id="setting-proxy-url-group" class="field" hidden>
+          <label for="setting-proxy-url" class="field-label">Serverless Proxy URL</label>
+          <input id="setting-proxy-url" class="input input-mono" type="text" placeholder="/api/extract" spellcheck="false">
+          <p class="field-help">
+            POST endpoint matching <code>api/extract.js</code> (~4 MB default body limit for inline files).
+          </p>
+        </div>
+
+        <div class="settings-row-2">
+          <div class="field">
+            <label for="setting-model" class="field-label">Gemini Model ID</label>
+            <input id="setting-model" class="input input-mono" type="text" placeholder="gemini-3.7-flash" spellcheck="false">
+          </div>
+          <div class="field">
+            <label for="setting-timezone" class="field-label">Default Timezone</label>
+            <select id="setting-timezone" class="select"></select>
+          </div>
+        </div>
+
+        <div class="field">
+          <label for="setting-max-ocr-pages" class="field-label">Max scanned PDF pages for local OCR (1–15)</label>
+          <input id="setting-max-ocr-pages" class="input input-mono" type="number" min="1" max="15" step="1" value="5">
+          <p class="field-help">Digital PDF pages always extract instantly without counting toward this OCR cap.</p>
+        </div>
+
+        <label class="toggle-row" for="setting-high-contrast">
+          <span>
+            <strong>High-contrast OCR preprocessing</strong>
+            <small>Applies black/white thresholding for faded or low-contrast scans.</small>
+          </span>
+          <input id="setting-high-contrast" type="checkbox" class="checkbox-input">
+        </label>
+
+        <div class="modal-footer">
+          <button type="button" class="btn btn-secondary" data-modal-close>Cancel</button>
+          <button type="submit" class="btn btn-primary">Save Settings</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Confirm Clear All Modal -->
+  <div id="confirm-clear-modal" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="confirm-clear-title" hidden>
+    <div class="modal-card modal-card-sm glass-strong">
+      <div class="modal-header">
+        <h2 id="confirm-clear-title" class="modal-title">Clear all events?</h2>
+        <button type="button" class="icon-btn" data-modal-close aria-label="Cancel">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M18 6L6 18M6 6l12 12"/>
+          </svg>
+        </button>
+      </div>
+      <div class="modal-body">
+        <p class="confirm-text">This removes every extracted event card and any raw extracted text saved in your browser. This action cannot be undone.</p>
+        <div class="modal-footer">
+          <button type="button" class="btn btn-secondary" data-modal-close data-autofocus>Cancel</button>
+          <button type="button" id="btn-confirm-clear" class="btn btn-danger">Clear All</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Toast Container -->
+  <div id="toast-container" class="toast-container" aria-live="polite" aria-atomic="true"></div>
+
+  <script type="module" src="./js/app.js"></script>
+</body>
+</html>

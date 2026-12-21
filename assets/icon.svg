@@ -1,0 +1,31 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" role="img" aria-label="Notice2Cal logo">
+  <defs>
+    <linearGradient id="n2c-bg" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#4f46e5"/>
+      <stop offset="52%" stop-color="#9333ea"/>
+      <stop offset="100%" stop-color="#06b6d4"/>
+    </linearGradient>
+    <radialGradient id="n2c-glow" cx="25%" cy="18%" r="70%">
+      <stop offset="0%" stop-color="#ffffff" stop-opacity="0.32"/>
+      <stop offset="100%" stop-color="#ffffff" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="n2c-glass" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#ffffff" stop-opacity="0.36"/>
+      <stop offset="100%" stop-color="#e0e7ff" stop-opacity="0.14"/>
+    </linearGradient>
+    <linearGradient id="n2c-header" x1="0%" y1="0%" x2="100%" y2="0%">
+      <stop offset="0%" stop-color="#e0e7ff" stop-opacity="0.92"/>
+      <stop offset="100%" stop-color="#a5f3fc" stop-opacity="0.88"/>
+    </linearGradient>
+  </defs>
+  <rect width="128" height="128" rx="30" fill="url(#n2c-bg)"/>
+  <rect width="128" height="128" rx="30" fill="url(#n2c-glow)"/>
+  <rect x="21" y="29" width="86" height="78" rx="16" fill="url(#n2c-glass)" stroke="#ffffff" stroke-opacity="0.58" stroke-width="2.5"/>
+  <path d="M21 45c0-8.84 7.16-16 16-16h54c8.84 0 16 7.16 16 16v11H21V45z" fill="url(#n2c-header)"/>
+  <rect x="39" y="18" width="10" height="20" rx="5" fill="#ffffff"/>
+  <rect x="79" y="18" width="10" height="20" rx="5" fill="#ffffff"/>
+  <path d="M36 70h22M36 82h16M36 94h24" stroke="#ffffff" stroke-opacity="0.82" stroke-width="5" stroke-linecap="round"/>
+  <rect x="68" y="65" width="27" height="29" rx="8" fill="#0f172a" fill-opacity="0.38" stroke="#67e8f9" stroke-opacity="0.92" stroke-width="2.5"/>
+  <path d="M75.5 79.5l4.5 4.5 9-9.5" fill="none" stroke="#6ee7b7" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M101 16l2 5.5 5.5 2-5.5 2L101 31l-2-5.5-5.5-2 5.5-2z" fill="#ffffff" fill-opacity="0.92"/>
+</svg>

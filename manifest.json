@@ -1,0 +1,26 @@
+{
+  "name": "Notice2Cal",
+  "short_name": "Notice2Cal",
+  "description": "Drop any poster, PDF, text file, or notice and extract clean calendar events.",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "portrait-primary",
+  "background_color": "#070817",
+  "theme_color": "#070817",
+  "icons": [
+    {
+      "src": "./assets/icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any"
+    },
+    {
+      "src": "./assets/icon.svg",
+      "sizes": "512x512",
+      "type": "image/svg+xml",
+      "purpose": "maskable"
+    }
+  ],
+  "categories": ["productivity", "utilities", "education"]
+}
