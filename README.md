@@ -2,6 +2,8 @@
 
 **Drop any poster, PDF, text file, or notice → get clean calendar events.**
 
+**Live Demo:** [https://notice2cal.vercel.app/](https://notice2cal.vercel.app/)
+
 Notice2Cal is a fast, zero-login Progressive Web App (PWA) featuring a vibrant gradient & frosted-glass (glassmorphism) interface with **4 built-in palettes** (Aurora Glass, Sunset Coral, Emerald Ocean, Burgundy Gold) in both **Dark** and **Light** modes.
 
 ---
