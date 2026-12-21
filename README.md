@@ -108,6 +108,20 @@ All input modes normalize through `parseFlexibleDate()` in `js/schema.js` into s
 
 ---
 
+## Android Web Share Target (`Share → Notice2Cal`)
+
+Installed Android users can share images, PDFs, `.txt`/`.md` files, or raw notice text directly from WhatsApp, Chrome, Telegram, or their gallery into Notice2Cal — handled 100% locally by the Service Worker (`sw.js`) with no backend changes.
+
+1. Open the deployed **HTTPS** site (e.g., [https://notice2cal.vercel.app/](https://notice2cal.vercel.app/)) in **Chrome**, **Edge**, or **Samsung Internet** on Android.
+2. Tap the browser menu → **Install app** / **Add to Home screen** so the Service Worker and `share_target` manifest register.
+3. From WhatsApp, Chrome, or Gallery, tap **Share → Notice2Cal**:
+   - Shared **files** (PNG/JPG/WebP, PDF, TXT, MD) open straight inside **Upload File** (if multiple files are shared, the first is loaded with a notice).
+   - Shared **text/links** open inside **Paste Notice** (duplicate URLs already embedded in the text are skipped automatically).
+
+> **Browser support note:** Web Share Target (`share_target`) requires HTTPS + an installed PWA. It is supported in **Chrome**, **Edge**, and **Samsung Internet** on Android; **iOS Safari** and **Firefox for Android** do not support `share_target`.
+
+---
+
 ## Manual Testing Checklist
 
 - [ ] Pure-word & mixed dates (`"Twenty-second December twenty twenty-six"`, `"22nd of Dec, '26"`, `"22/12/two thousand twenty-six"`).

@@ -958,12 +958,134 @@ function wireEventListeners() {
   });
 }
 
+const SHARE_CACHE_NAME = 'notice2cal-share-v1';
+
 function registerServiceWorker() {
   if (!('serviceWorker' in navigator)) return;
   if (location.protocol !== 'https:' && location.hostname !== 'localhost' && location.hostname !== '127.0.0.1') {
     return;
   }
   navigator.serviceWorker.register('./sw.js').catch(() => {});
+}
+
+/**
+ * Consume an incoming Android Web Share Target payload (?share-target=1 or ?share-target=error).
+ * Cleans the URL via history.replaceState, reads & deletes cached entries using the SW scope,
+ * and routes shared files to Upload File or shared text/title/url to Paste Notice Text.
+ */
+async function consumeShareTargetPayload() {
+  const params = new URLSearchParams(window.location.search);
+  const flag = params.get('share-target');
+  if (!flag) return;
+
+  // Clean URL immediately so refreshes never re-import the same share
+  params.delete('share-target');
+  const nextQuery = params.toString();
+  const cleanUrl = `${window.location.pathname}${nextQuery ? `?${nextQuery}` : ''}${window.location.hash}`;
+  window.history.replaceState(null, '', cleanUrl);
+
+  if (flag === 'error') {
+    setError(
+      'Could not read shared content',
+      'Notice2Cal could not process the item shared from the other app.',
+      ['Try downloading or copying the notice and uploading/pasting it directly.']
+    );
+    return;
+  }
+
+  if (flag !== '1' || !('caches' in window)) return;
+
+  try {
+    let scope = new URL('./', window.location.href).href;
+    if ('serviceWorker' in navigator) {
+      try {
+        const reg = await Promise.race([
+          navigator.serviceWorker.ready,
+          new Promise((resolve) => window.setTimeout(() => resolve(null), 1500))
+        ]);
+        if (reg?.scope) scope = reg.scope;
+      } catch {
+        // Fallback to current directory scope
+      }
+    }
+
+    const shareCache = await caches.open(SHARE_CACHE_NAME);
+    const metaKey = new URL('__share-meta', scope).href;
+    const metaRes = await shareCache.match(metaKey);
+    if (!metaRes) return;
+
+    const meta = await metaRes.json();
+    const sharedFiles = Array.isArray(meta?.files) ? meta.files : [];
+
+    let firstFile = null;
+    if (sharedFiles.length > 0) {
+      const firstMeta = sharedFiles[0];
+      const fileRes = await shareCache.match(firstMeta.cacheKey);
+      if (fileRes) {
+        const blob = await fileRes.blob();
+        const fileName = firstMeta.name || 'shared-file';
+        const fileType = firstMeta.type || (blob.type !== 'application/octet-stream' ? blob.type : '');
+        firstFile = new File([blob], fileName, { type: fileType });
+      }
+    }
+
+    // Delete all cached share entries cleanly so nothing lingers
+    const allKeys = await shareCache.keys();
+    await Promise.all(allKeys.map((req) => shareCache.delete(req)));
+
+    if (firstFile) {
+      applyInputTab('file');
+      await handleSelectedFile(firstFile);
+      if (sharedFiles.length > 1) {
+        setInfo(
+          'Multiple files shared',
+          `Loaded the first file ("${firstFile.name}"). ${sharedFiles.length - 1} additional file${sharedFiles.length - 1 === 1 ? ' was' : 's were'} skipped because Notice2Cal processes one file at a time.`
+        );
+        showToast(`Loaded "${firstFile.name}" (first of ${sharedFiles.length} shared files).`, 'warning', 4200);
+      } else {
+        showToast(`Shared file "${firstFile.name}" loaded — click Extract Events.`, 'success', 3200);
+      }
+      return;
+    }
+
+    // Shared text / title / url fallback
+    const sharedTitle = typeof meta?.title === 'string' ? meta.title.trim() : '';
+    const sharedText = typeof meta?.text === 'string' ? meta.text.trim() : '';
+    const sharedUrl = typeof meta?.url === 'string' ? meta.url.trim() : '';
+
+    const parts = [];
+    if (sharedTitle && !sharedText.includes(sharedTitle)) {
+      parts.push(sharedTitle);
+    }
+    if (sharedText) {
+      parts.push(sharedText);
+    }
+    // Avoid duplicating the URL when Android already embedded it inside shared text
+    if (sharedUrl && !parts.some((p) => p.includes(sharedUrl))) {
+      parts.push(sharedUrl);
+    }
+
+    const combined = parts.join('\n\n').trim();
+    if (combined) {
+      applyInputTab('text');
+      const textarea = document.getElementById('notice-text-textarea');
+      const charCounter = document.getElementById('notice-char-count');
+      if (textarea) {
+        textarea.value = combined;
+        textarea.focus();
+      }
+      if (charCounter) {
+        charCounter.textContent = `${combined.length.toLocaleString()} chars`;
+      }
+      showToast('Shared notice text loaded — click Extract Events.', 'success', 3200);
+    }
+  } catch {
+    setError(
+      'Share import failed',
+      'Something went wrong while loading the shared item from browser storage.',
+      ['Try pasting or uploading the notice manually.']
+    );
+  }
 }
 
 function init() {
@@ -975,6 +1097,7 @@ function init() {
   renderAllResults();
   wireEventListeners();
   registerServiceWorker();
+  consumeShareTargetPayload();
 }
 
 if (document.readyState === 'loading') {
