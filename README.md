@@ -89,23 +89,6 @@ All input modes normalize through `parseFlexibleDate()` in `js/schema.js` into s
 
 ---
 
-## Free Deployment Guides
-
-### GitHub Pages (Static Zero-API Hosting)
-
-1. Push the project files to the root of a GitHub repository (or `/docs`).
-2. Go to **Settings → Pages → Build and deployment → Deploy from a branch** (`main`, `/ (root)`).
-3. Wait ~1 minute. Local Image/PDF/TXT/MD/Text parsing, Paste JSON, and Personal-Key AI Mode work out of the box.
-
-### Vercel (Static + `/api/extract.js` Serverless Proxy)
-
-1. Import the repository at [vercel.com/new](https://vercel.com/new) with Framework Preset **Other**.
-2. Set Environment Variables:
-   - `GEMINI_API_KEY` *(required)*
-   - `GEMINI_MODEL` *(optional, defaults to `gemini-3.7-flash`)*
-   - `MAX_INLINE_BYTES` *(optional, defaults to `4194304` — ~4 MB to match typical serverless request limits)*
-3. Deploy. In the live app's **Settings**, switch AI Routing to **Custom Serverless Proxy URL** (`/api/extract`).
-
 ---
 
 ## Android Web Share Target (`Share → Notice2Cal`)
