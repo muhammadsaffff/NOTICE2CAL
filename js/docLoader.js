@@ -325,6 +325,7 @@ export async function extractFromPdfLocal(file, options = {}) {
     timeZone,
     numericDateOrder,
     sourceHint: 'pdf',
+    isOcr: ocrPagesRun > 0,
     originLabel: ocrPagesRun > 0 ? 'local PDF + OCR' : 'local PDF text'
   });
 

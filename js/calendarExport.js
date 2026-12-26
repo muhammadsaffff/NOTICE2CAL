@@ -68,16 +68,18 @@ export function resolveEventDateRange(event) {
   }
 
   const startDate = event.date;
+  const hasExplicitEndDate = isValidDateString(event.endDate) && event.endDate > startDate;
   const hasStart = isValidTimeString(event.start_time);
   const hasEnd = isValidTimeString(event.end_time);
 
   if (event.all_day || (!hasStart && !hasEnd)) {
-    const nextDay = addDaysToDateString(startDate, 1);
+    const inclusiveEnd = hasExplicitEndDate ? event.endDate : startDate;
+    const exclusiveEnd = addDaysToDateString(inclusiveEnd, 1);
     return {
       valid: true,
       allDay: true,
       startDate,
-      endDate: nextDay,
+      endDate: exclusiveEnd,
       startTime: null,
       endTime: null,
       rolledOverMidnight: false
@@ -86,7 +88,7 @@ export function resolveEventDateRange(event) {
 
   let startTime = hasStart ? event.start_time : null;
   let endTime = hasEnd ? event.end_time : null;
-  let endDate = startDate;
+  let endDate = hasExplicitEndDate ? event.endDate : startDate;
   let rolledOverMidnight = false;
 
   if (startTime && !endTime) {
@@ -95,8 +97,10 @@ export function resolveEventDateRange(event) {
       const wrapMins = (startMins + 60) % (24 * 60);
       const pad = (n) => String(n).padStart(2, '0');
       endTime = `${pad(Math.floor(wrapMins / 60))}:${pad(wrapMins % 60)}`;
-      endDate = addDaysToDateString(startDate, 1);
-      rolledOverMidnight = true;
+      if (!hasExplicitEndDate) {
+        endDate = addDaysToDateString(startDate, 1);
+        rolledOverMidnight = true;
+      }
     } else {
       endTime = addMinutesClamped(startTime, 60).time;
     }
@@ -105,8 +109,8 @@ export function resolveEventDateRange(event) {
     const startMins = Math.max(0, endMins - 60);
     const pad = (n) => String(n).padStart(2, '0');
     startTime = `${pad(Math.floor(startMins / 60))}:${pad(startMins % 60)}`;
-  } else if (timeToMinutes(endTime) <= timeToMinutes(startTime)) {
-    // Overnight or inverted range: roll end date forward +1 day safely
+  } else if (!hasExplicitEndDate && timeToMinutes(endTime) <= timeToMinutes(startTime)) {
+    // Overnight or inverted range on single-day event: roll end date forward +1 day safely
     endDate = addDaysToDateString(startDate, 1);
     rolledOverMidnight = true;
   }
@@ -362,18 +366,84 @@ export function slugifyFilename(title) {
 }
 
 /**
+ * Detect whether the current device is a mobile phone/tablet where native Web Share
+ * for .ics files is preferred over direct file download.
+ * Keeps Windows/macOS/Linux desktops (including touch laptops) on direct download.
+ *
+ * @returns {boolean}
+ */
+export function isMobileExportDevice() {
+  const nav = globalThis.navigator;
+  if (!nav) return false;
+  if (nav.userAgentData?.mobile === true) return true;
+
+  const win = globalThis.window;
+  const isCoarse = win?.matchMedia?.('(pointer: coarse)')?.matches === true;
+  const isMobileUa = /Android|iPhone|iPad|iPod/i.test(nav.userAgent || '');
+  return isCoarse && isMobileUa;
+}
+
+function triggerBlobDownload(blobOrFile, safeName) {
+  const url = URL.createObjectURL(blobOrFile);
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = safeName;
+  document.body.appendChild(link);
+  link.click();
+  document.body.removeChild(link);
+  const timerFn = globalThis.window?.setTimeout || globalThis.setTimeout;
+  timerFn(() => URL.revokeObjectURL(url), 4000);
+}
+
+/**
+ * Smart .ics export handoff:
+ * - On mobile devices with Web Share file support (and preferShare: true), invokes navigator.share()
+ *   synchronously to preserve transient user activation.
+ * - On desktop, bulk export, unsupported browsers, or non-abort share errors, triggers a direct Blob download.
+ *
+ * @param {string} icsContent
+ * @param {string} filename
+ * @param {{ preferShare?: boolean }} [options]
+ * @returns {Promise<{ method: 'shared' | 'cancelled' | 'downloaded', fallback?: boolean, filename: string }>}
+ */
+export function exportIcsFile(icsContent, filename, { preferShare = true } = {}) {
+  const base = String(filename || 'notice2cal-event').replace(/\.ics$/i, '');
+  const safeName = slugifyFilename(base);
+  const file = new File([icsContent], safeName, { type: 'text/calendar;charset=utf-8' });
+  const nav = globalThis.navigator;
+
+  if (preferShare === true && isMobileExportDevice() && typeof nav?.share === 'function') {
+    const shareData = { files: [file] };
+    let canShare = false;
+    try {
+      canShare = typeof nav.canShare === 'function' && nav.canShare(shareData) === true;
+    } catch {
+      canShare = false;
+    }
+
+    if (canShare) {
+      return nav.share(shareData).then(
+        () => ({ method: 'shared', filename: safeName }),
+        (err) => {
+          if (err?.name === 'AbortError') {
+            return { method: 'cancelled', filename: safeName };
+          }
+          triggerBlobDownload(file, safeName);
+          return { method: 'downloaded', fallback: true, filename: safeName };
+        }
+      );
+    }
+  }
+
+  triggerBlobDownload(file, safeName);
+  return Promise.resolve({ method: 'downloaded', fallback: false, filename: safeName });
+}
+
+/**
  * Trigger a browser download for an .ics text string.
  * @param {string} icsContent
  * @param {string} filename
  */
 export function downloadIcsFile(icsContent, filename) {
-  const blob = new Blob([icsContent], { type: 'text/calendar;charset=utf-8' });
-  const url = URL.createObjectURL(blob);
-  const link = document.createElement('a');
-  link.href = url;
-  link.download = filename;
-  document.body.appendChild(link);
-  link.click();
-  document.body.removeChild(link);
-  window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+  return exportIcsFile(icsContent, filename, { preferShare: false });
 }

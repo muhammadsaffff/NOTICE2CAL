@@ -26,7 +26,7 @@ Reference context:
 Rules:
 1. Extract EVERY distinct event, deadline, exam row, or schedule item across all pages/sections as a separate item inside the events array.
 2. Universal Date Normalization:
-   - Output date in strict YYYY-MM-DD format.
+   - Output date in strict YYYY-MM-DD format (and optional endDate in YYYY-MM-DD if the event spans multiple consecutive days, otherwise null).
    - Accept dates written in digits, ordinals, pure English words, or ANY mixed combination of words and numerals (e.g., "22 December 2026", "22nd of Dec, twenty twenty-six", "Twenty-second December 2026", "the twenty-second day of December, two thousand and twenty-six", "December twenty-second, '26", "22/12/two thousand twenty-six", "twenty-two-12-2026").
    - If the year is missing (e.g., "15 Jan", "fifth of January", "December twenty-second"), infer the next upcoming occurrence relative to Current local date and record that assumption in confidence_note.
    - If a numeric-only date is ambiguous (both day and month <= 12, e.g., 05/06/2026), follow {{DATE_ORDER}} and note the assumption in confidence_note.
@@ -49,6 +49,7 @@ Rules:
        {
          "title": "string",
          "date": "YYYY-MM-DD | null",
+         "endDate": "YYYY-MM-DD | null",
          "all_day": false,
          "start_time": "HH:MM | null",
          "end_time": "HH:MM | null",

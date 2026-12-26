@@ -1,5 +1,5 @@
 /* Notice2Cal Service Worker — Offline app-shell caching & Web Share Target handler */
-const CACHE_NAME = 'notice2cal-shell-v5';
+const CACHE_NAME = 'notice2cal-shell-v7';
 const SHARE_CACHE_NAME = 'notice2cal-share-v1';
 
 const APP_SHELL_ASSETS = [

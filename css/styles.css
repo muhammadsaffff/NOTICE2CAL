@@ -1034,11 +1034,13 @@ kbd {
   font-weight: 600;
   line-height: 1.25;
   cursor: pointer;
+  text-decoration: none;
   white-space: nowrap;
   transition: transform var(--transition), box-shadow var(--transition), background var(--transition), border-color var(--transition), opacity var(--transition);
 }
 
-.btn:disabled {
+.btn:disabled,
+.btn[aria-disabled="true"] {
   opacity: 0.46;
   cursor: not-allowed;
   transform: none !important;
@@ -1356,6 +1358,42 @@ kbd {
   color: var(--text-primary);
 }
 
+.desktop-export-tip {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 7px 12px;
+  border-radius: var(--radius-sm);
+  background: var(--glass-bg);
+  border: 1px solid var(--glass-border);
+  color: var(--text-muted);
+  font-size: 0.78rem;
+  line-height: 1.4;
+}
+
+.desktop-export-tip-text {
+  flex: 1;
+  min-width: 0;
+}
+
+.desktop-export-tip-dismiss {
+  background: transparent;
+  border: none;
+  color: var(--text-muted);
+  cursor: pointer;
+  padding: 3px;
+  border-radius: 6px;
+  display: inline-flex;
+  flex-shrink: 0;
+  transition: color var(--transition), background var(--transition);
+}
+
+.desktop-export-tip-dismiss:hover {
+  color: var(--text-primary);
+  background: var(--pill-active-bg);
+}
+
 .bulk-actions {
   display: flex;
   flex-wrap: wrap;
@@ -1490,7 +1528,7 @@ kbd {
 
 @media (min-width: 560px) {
   .event-grid-schedule {
-    grid-template-columns: 1.3fr auto 1fr 1fr;
+    grid-template-columns: 1.15fr 1.15fr auto 1fr 1fr;
     align-items: end;
   }
 }

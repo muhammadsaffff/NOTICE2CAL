@@ -328,6 +328,7 @@ export function createBlankEvent(timeZone = DEFAULT_TIMEZONE) {
     id: generateId(),
     title: 'New Event',
     date: getLocalDateString(timeZone),
+    endDate: null,
     all_day: false,
     start_time: '10:00',
     end_time: '11:00',

@@ -126,7 +126,8 @@ const YEAR_WORDS_ONLY = `(?:${YEAR_WORDS_FULL}|${YEAR_WORDS_PAIR})`;
 const YEAR_NUM_4 = '(?:19|20|21)\\d{2}';
 const YEAR_NUM_2 = '\\d{2}';
 
-export const YEAR_TOKEN_RE_PART = `(?:${YEAR_WORDS_ONLY}|${YEAR_NUM_4}|${YEAR_TWO_DIGIT_APOSTROPHE}|${YEAR_NUM_2})`;
+export const YEAR_EXPLICIT_RE_PART = `(?:${YEAR_WORDS_ONLY}|${YEAR_NUM_4}|${YEAR_TWO_DIGIT_APOSTROPHE})`;
+export const YEAR_TOKEN_RE_PART = `(?:${YEAR_EXPLICIT_RE_PART}|${YEAR_NUM_2})`;
 
 const WEEKDAY_TOKEN_PART = '(?:sun(?:day)?|mon(?:day)?|tue(?:s|sday)?|wed(?:nesday)?|thu(?:r|rs|rsday)?|fri(?:day)?|sat(?:urday)?)';
 
@@ -560,6 +561,7 @@ function finalizeFlexibleResult({
   yearObj,
   rawMatch,
   refDateStr,
+  fallbackYear = null,
   numericOrder,
   ambiguousNumeric = false,
   fromWordsOrMixed = false,
@@ -575,6 +577,17 @@ function finalizeFlexibleResult({
     if (yearObj.twoDigit) {
       notes.push(`Expanded 2-digit year in "${rawMatch}" to ${year} — please confirm.`);
     }
+  } else if (Number.isInteger(fallbackYear) && fallbackYear >= 1900 && fallbackYear <= 2100) {
+    year = fallbackYear;
+    const validFallback = buildValidatedDate(year, month, day);
+    if (!validFallback) {
+      return {
+        date: null,
+        notes: [`Invalid calendar date "${rawMatch}" rejected — please verify.`],
+        rawMatch
+      };
+    }
+    notes.push(`Year missing in "${rawMatch}"; inferred ${year} from notice context.`);
   } else {
     const inferred = inferNextUpcomingYear(month, day, refDateStr);
     if (!inferred) {
@@ -637,11 +650,11 @@ const RE_NUMERIC_TRIPLET = new RegExp(
   'i'
 );
 const RE_DMY_MONTH_WORD = new RegExp(
-  `^(?:the\\s+)?(${DAY_TOKEN_RE_PART})(?:[\\s,-]+(?:of\\s+)?)(${MONTH_WORD_RE_PART})[.,]?(?:[\\s,-]+(${YEAR_TOKEN_RE_PART}))?$`,
+  `^(?:the\\s+)?(${DAY_TOKEN_RE_PART})(?:[\\s,-]+(?:of\\s+)?)(${MONTH_WORD_RE_PART})[.,]?(?:[\\s,-]+(${YEAR_EXPLICIT_RE_PART}))?$`,
   'i'
 );
 const RE_MDY_MONTH_WORD = new RegExp(
-  `^(${MONTH_WORD_RE_PART})[.,]?[\\s-]+(?:the\\s+)?(${DAY_TOKEN_RE_PART})(?:[\\s,-]+(${YEAR_TOKEN_RE_PART}))?$`,
+  `^(${MONTH_WORD_RE_PART})[.,]?[\\s-]+(?:the\\s+)?(${DAY_TOKEN_RE_PART})(?:[\\s,-]+(${YEAR_EXPLICIT_RE_PART}))?$`,
   'i'
 );
 const RE_YMD_MONTH_WORD = new RegExp(
@@ -684,6 +697,10 @@ export function parseFlexibleDate(input, options = {}) {
   const numericOrder = ALLOWED_DATE_ORDERS.includes(options.numericDateOrder)
     ? options.numericDateOrder
     : DEFAULT_DATE_ORDER;
+  const rawFallbackYear = Number(options.fallbackYear);
+  const fallbackYear = Number.isInteger(rawFallbackYear) && rawFallbackYear >= 1900 && rawFallbackYear <= 2100
+    ? rawFallbackYear
+    : null;
 
   // 1. Strict YYYY-MM-DD fast path
   if (RE_ISO_STRICT.test(original)) {
@@ -809,6 +826,7 @@ export function parseFlexibleDate(input, options = {}) {
         yearObj,
         rawMatch: original,
         refDateStr,
+        fallbackYear,
         numericOrder,
         fromWordsOrMixed,
         ocrFixed: monthObj.ocrFixed,
@@ -838,6 +856,7 @@ export function parseFlexibleDate(input, options = {}) {
         yearObj,
         rawMatch: original,
         refDateStr,
+        fallbackYear,
         numericOrder,
         fromWordsOrMixed,
         ocrFixed: monthObj.ocrFixed,
@@ -997,8 +1016,9 @@ export function findAllFlexibleDates(text, options = {}) {
   // Normalize surrounding WhatsApp/Markdown emphasis markers while preserving rough char order
   const scanText = input.replace(/[*_~`]/g, ' ');
 
-  // Guard 2-digit bare years in prose so "29 Dec 10 AM" never captures "10" as year 2010
-  const proseYear = `(?:${YEAR_WORDS_ONLY}|${YEAR_NUM_4}|${YEAR_TWO_DIGIT_APOSTROPHE}|${YEAR_NUM_2}(?!\\s*(?:[:.]\\d|a\\.?m\\.?|p\\.?m\\.?|hrs?|hours?|mins?|onwards?|to)\\b))`;
+  // Guard 2-digit bare years in prose so "29 Dec 10 AM" or "January 9–10" never captures "10" as year 2010
+  const proseYear = YEAR_EXPLICIT_RE_PART;
+  const tripletYear = `(?:${YEAR_EXPLICIT_RE_PART}|${YEAR_NUM_2}(?!\\s*(?:[:.]\\d|a\\.?m\\.?|p\\.?m\\.?|hrs?|hours?|mins?|onwards?|to)\\b))`;
   const leadWeekday = `(?:${WEEKDAY_TOKEN_PART}[.,]?\\s+)?`;
 
   // Ordered most-specific first; longer matches win when overlapping
@@ -1014,7 +1034,7 @@ export function findAllFlexibleDates(text, options = {}) {
     // MDY with word month ("December twenty-second, two thousand twenty-six")
     new RegExp(`\\b${leadWeekday}${MONTH_WORD_RE_PART}[.,]?[\\s-]+(?:the\\s+)?${DAY_TOKEN_RE_PART}(?:[\\s,-]+${proseYear})?\\b`, 'gi'),
     // Explicit separated 3-part triplet (supports numeric or written-number month + word/numeric day/year)
-    new RegExp(`\\b${leadWeekday}${DAY_TOKEN_RE_PART}\\s*(?:[/.\\-]|\\s+of\\s+)\\s*${MONTH_NUM_OR_WORD_PART}\\s*(?:[/.\\-,]|\\s)+\\s*${proseYear}\\b`, 'gi'),
+    new RegExp(`\\b${leadWeekday}${DAY_TOKEN_RE_PART}\\s*(?:[/.\\-]|\\s+of\\s+)\\s*${MONTH_NUM_OR_WORD_PART}\\s*(?:[/.\\-,]|\\s)+\\s*${tripletYear}\\b`, 'gi'),
     // Relative expressions
     new RegExp(`\\b(?:day\\s+after\\s+tomorrow|tomorrow|tmrw|tmr|tonight|today|(?:this|next|coming)\\s+${WEEKDAY_TOKEN_PART})\\b`, 'gi')
   ];
@@ -1057,6 +1077,333 @@ export function findAllFlexibleDates(text, options = {}) {
 
   selected.sort((a, b) => a.start - b.start);
   return selected;
+}
+
+const RANGE_DASH_SEP = '(?:[-\\u2013\\u2014\\u2212])';
+const RANGE_WORD_SEP = '(?:to|through|thru|until)';
+const RANGE_CONJ_SEP = '(?:&|and)';
+const RANGE_TIME_DURATION_NEG_LOOKAHEAD = '(?!\\s*(?::\\d{2}|(?:a\\.?m\\.?|p\\.?m\\.?|hrs?|hours?|mins?|minutes?|secs?|seconds?|days?|weeks?|months?|years?|floor|room)\\b|%))';
+
+const CROSS_MDY_PART = `(?:${MONTH_WORD_RE_PART}[.,]?\\s+(?:the\\s+)?${DAY_TOKEN_RE_PART}(?:\\s*,?\\s*${YEAR_EXPLICIT_RE_PART})?)`;
+const CROSS_DMY_PART = `(?:(?:the\\s+)?${DAY_TOKEN_RE_PART}\\s+(?:of\\s+)?${MONTH_WORD_RE_PART}[.,]?(?:\\s*,?\\s*${YEAR_EXPLICIT_RE_PART})?)`;
+const CROSS_SIDE = `(?:${CROSS_MDY_PART}|${CROSS_DMY_PART})`;
+const RE_CROSS_RANGE = new RegExp(
+  `\\b(${CROSS_SIDE})\\s*(?:${RANGE_DASH_SEP}|\\b${RANGE_WORD_SEP}\\b)\\s*(${CROSS_SIDE})${RANGE_TIME_DURATION_NEG_LOOKAHEAD}\\b`,
+  'gi'
+);
+const RE_CROSS_ENDPOINT_MDY = new RegExp(
+  `^(${MONTH_WORD_RE_PART})[.,]?\\s+(?:the\\s+)?(${DAY_TOKEN_RE_PART})(?:\\s*,?\\s*(${YEAR_EXPLICIT_RE_PART}))?$`,
+  'i'
+);
+const RE_CROSS_ENDPOINT_DMY = new RegExp(
+  `^(?:the\\s+)?(${DAY_TOKEN_RE_PART})\\s+(?:of\\s+)?(${MONTH_WORD_RE_PART})[.,]?(?:\\s*,?\\s*(${YEAR_EXPLICIT_RE_PART}))?$`,
+  'i'
+);
+const RE_YMD_PAIR = new RegExp(
+  `\\b(\\d{4})([-/.])(\\d{1,2})\\2(\\d{1,2})\\s*(?:${RANGE_DASH_SEP}|\\b${RANGE_WORD_SEP}\\b)\\s*(\\d{4})([-/.])(\\d{1,2})\\6(\\d{1,2})\\b`,
+  'gi'
+);
+const NUM_DATE_PART = '(\\d{1,2})([/.\\-])(\\d{1,2})\\2(\\d{2,4})';
+const NUM_PAIR_SEP = `(?:\\s+${RANGE_DASH_SEP}\\s+|\\s*[\\u2013\\u2014\\u2212]\\s*|\\s+\\b${RANGE_WORD_SEP}\\b\\s+)`;
+const RE_NUM_PAIR = new RegExp(`\\b${NUM_DATE_PART}${NUM_PAIR_SEP}${NUM_DATE_PART}\\b`, 'gi');
+const RE_SHARED_NUM_RANGE = new RegExp(
+  `\\b(\\d{1,2})\\s*(${RANGE_DASH_SEP}|${RANGE_CONJ_SEP})\\s*(\\d{1,2})\\s*([/.])\\s*(\\d{1,2})\\4(\\d{2,4})\\b`,
+  'gi'
+);
+const DAY_RANGE_SEP = `(?:${RANGE_DASH_SEP}|\\b${RANGE_WORD_SEP}\\b|\\b${RANGE_CONJ_SEP}\\b|&)`;
+const RE_MDY_SAME_RANGE = new RegExp(
+  `\\b(${MONTH_WORD_RE_PART})[.,]?\\s+(?:the\\s+)?(${DAY_TOKEN_RE_PART})\\s*(${DAY_RANGE_SEP}|\\/)\\s*(?:the\\s+)?(${DAY_TOKEN_RE_PART})(?:(?:\\s*,\\s*|\\s+)(${YEAR_EXPLICIT_RE_PART})|${RANGE_TIME_DURATION_NEG_LOOKAHEAD})\\b`,
+  'gi'
+);
+const RE_DMY_SAME_RANGE = new RegExp(
+  `\\b(?:the\\s+)?(${DAY_TOKEN_RE_PART})\\s*(${DAY_RANGE_SEP}|\\/)\\s*(?:the\\s+)?(${DAY_TOKEN_RE_PART})\\s+(?:of\\s+)?(${MONTH_WORD_RE_PART})[.,]?(?:(?:\\s*,\\s*|\\s+)(${YEAR_EXPLICIT_RE_PART}))?\\b`,
+  'gi'
+);
+
+/**
+ * Parse a date range or multi-date conjunction from free-form text.
+ * Precedence:
+ * 1. Cross-month / cross-year month-name ranges
+ * 2. Full numeric date pairs (with consistent DMY/MDY endpoint ordering)
+ * 3. Shared-month numeric ranges (4-token, distinct / or . separator)
+ * 4. Same-month MDY & DMY ranges (dash/word, numeric or spelled-out)
+ * 5. Conjunction pairs (&, and, day-context /) with consecutive vs discrete distinction
+ *
+ * @param {string} text
+ * @param {{
+ *   refDate?: string,
+ *   timeZone?: string,
+ *   fallbackYear?: number | string | null,
+ *   numericDateOrder?: 'DMY' | 'MDY'
+ * }} [options]
+ * @returns {{
+ *   kind: 'range' | 'discrete',
+ *   startDate: string,
+ *   endDate: string,
+ *   dates: string[],
+ *   matched: string,
+ *   isConsecutive: boolean,
+ *   yearInferred: boolean,
+ *   ambiguityWarning: string | null,
+ *   warnings: string[]
+ * } | null}
+ */
+export function parseDateRange(text, options = {}) {
+  const input = String(text || '');
+  if (!input.trim()) return null;
+
+  const timeZone = isValidTimeZone(options.timeZone) ? options.timeZone : DEFAULT_TIMEZONE;
+  const refDateStr = isValidDateString(options.refDate)
+    ? options.refDate
+    : getLocalDateString(timeZone);
+  const numericOrder = ALLOWED_DATE_ORDERS.includes(options.numericDateOrder)
+    ? options.numericDateOrder
+    : DEFAULT_DATE_ORDER;
+  const rawFallbackYear = Number(options.fallbackYear);
+  const fallbackYear = Number.isInteger(rawFallbackYear) && rawFallbackYear >= 1900 && rawFallbackYear <= 2100
+    ? rawFallbackYear
+    : null;
+
+  const scanText = input.replace(/\u2019/g, "'").replace(/[*`]/g, ' ');
+
+  const resolveInferredYear = (month, day) => {
+    if (fallbackYear !== null) return fallbackYear;
+    const inferred = inferNextUpcomingYear(month, day, refDateStr);
+    return inferred ? Number(inferred.slice(0, 4)) : null;
+  };
+
+  // 1. Cross-month / cross-year month-name ranges
+  const parseMonthDayEndpoint = (rawSide, defaultYear = null) => {
+    const cleanSide = rawSide.replace(/^(?:the)\s+/i, '').trim();
+    let m = RE_CROSS_ENDPOINT_MDY.exec(cleanSide);
+    let monthRaw, dayRaw, yearRaw;
+    if (m) {
+      [, monthRaw, dayRaw, yearRaw] = m;
+    } else {
+      m = RE_CROSS_ENDPOINT_DMY.exec(cleanSide);
+      if (!m) return null;
+      [, dayRaw, monthRaw, yearRaw] = m;
+    }
+    const monthObj = parseMonthToken(monthRaw, { allowOcrFix: true });
+    const dayObj = parseDayToken(dayRaw, false);
+    const yearObj = yearRaw ? parseYearToken(yearRaw) : null;
+    if (!monthObj || !dayObj || (yearRaw && !yearObj)) return null;
+    const year = yearObj ? yearObj.value : defaultYear;
+    return { month: monthObj.value, day: dayObj.value, year, yearExplicit: Boolean(yearObj) };
+  };
+
+  let cm;
+  RE_CROSS_RANGE.lastIndex = 0;
+  while ((cm = RE_CROSS_RANGE.exec(scanText)) !== null) {
+    const ep2 = parseMonthDayEndpoint(cm[2]);
+    const ep1 = parseMonthDayEndpoint(cm[1]);
+    if (!ep1 || !ep2) continue;
+
+    let y2 = ep2.year;
+    let y1 = ep1.year;
+    let yearInferred = false;
+    const warnings = [];
+
+    if (y1 !== null && y2 === null) {
+      y2 = ep2.month < ep1.month ? y1 + 1 : y1;
+    } else if (y2 !== null && y1 === null) {
+      y1 = ep1.month > ep2.month ? y2 - 1 : y2;
+    } else if (y1 === null && y2 === null) {
+      y1 = resolveInferredYear(ep1.month, ep1.day);
+      y2 = ep2.month < ep1.month && y1 !== null ? y1 + 1 : y1;
+      yearInferred = true;
+    }
+
+    if (y1 === null || y2 === null) continue;
+    const iso1 = buildValidatedDate(y1, ep1.month, ep1.day);
+    const iso2 = buildValidatedDate(y2, ep2.month, ep2.day);
+    if (!iso1 || !iso2 || iso2 <= iso1) continue;
+
+    if (yearInferred) {
+      warnings.push(`Year missing in "${cm[0].trim()}"; inferred ${y1}.`);
+    }
+    return {
+      kind: 'range',
+      startDate: iso1,
+      endDate: iso2,
+      dates: [iso1, iso2],
+      matched: cm[0].trim(),
+      isConsecutive: addDaysToDateString(iso1, 1) === iso2,
+      yearInferred,
+      ambiguityWarning: null,
+      warnings
+    };
+  }
+
+  // 2. Full numeric date pairs
+  // YMD pair: 2027-01-09 – 2027-01-10
+  RE_YMD_PAIR.lastIndex = 0;
+  const ym = RE_YMD_PAIR.exec(scanText);
+  if (ym) {
+    const iso1 = buildValidatedDate(Number(ym[1]), Number(ym[3]), Number(ym[4]));
+    const iso2 = buildValidatedDate(Number(ym[5]), Number(ym[7]), Number(ym[8]));
+    if (iso1 && iso2 && iso2 >= iso1 && iso1 !== iso2) {
+      return {
+        kind: 'range',
+        startDate: iso1,
+        endDate: iso2,
+        dates: [iso1, iso2],
+        matched: ym[0].trim(),
+        isConsecutive: addDaysToDateString(iso1, 1) === iso2,
+        yearInferred: false,
+        ambiguityWarning: null,
+        warnings: []
+      };
+    }
+    if (iso1 && iso2 && iso2 < iso1) return null;
+  }
+
+  // DMY/MDY numeric pair: 09/01/2027 – 10/01/2027, 09.01.27 - 10.01.27, 09-01-2027 - 10-01-2027
+  RE_NUM_PAIR.lastIndex = 0;
+  const nm = RE_NUM_PAIR.exec(scanText);
+  if (nm) {
+    const a1 = Number(nm[1]);
+    const b1 = Number(nm[3]);
+    const y1Raw = nm[4];
+    const a2 = Number(nm[5]);
+    const b2 = Number(nm[7]);
+    const y2Raw = nm[8];
+    const y1 = y1Raw.length === 2 ? pivotTwoDigitYear(Number(y1Raw)) : Number(y1Raw);
+    const y2 = y2Raw.length === 2 ? pivotTwoDigitYear(Number(y2Raw)) : Number(y2Raw);
+
+    const dmyValid = b1 >= 1 && b1 <= 12 && b2 >= 1 && b2 <= 12 && a1 >= 1 && a1 <= 31 && a2 >= 1 && a2 <= 31;
+    const mdyValid = a1 >= 1 && a1 <= 12 && a2 >= 1 && a2 <= 12 && b1 >= 1 && b1 <= 31 && b2 >= 1 && b2 <= 31;
+
+    if (!dmyValid && !mdyValid) {
+      return null; // Contradictory endpoints
+    }
+
+    let order = numericOrder;
+    let ambiguityWarning = null;
+    const warnings = [];
+    if (dmyValid && !mdyValid) {
+      order = 'DMY';
+    } else if (mdyValid && !dmyValid) {
+      order = 'MDY';
+    } else if ((a1 !== b1) || (a2 !== b2)) {
+      ambiguityWarning = `Numeric date range "${nm[0].trim()}" is ambiguous; parsed as ${order}.`;
+      warnings.push(ambiguityWarning);
+    }
+
+    const iso1 = order === 'MDY' ? buildValidatedDate(y1, a1, b1) : buildValidatedDate(y1, b1, a1);
+    const iso2 = order === 'MDY' ? buildValidatedDate(y2, a2, b2) : buildValidatedDate(y2, b2, a2);
+    if (!iso1 || !iso2 || iso2 <= iso1) return null;
+
+    return {
+      kind: 'range',
+      startDate: iso1,
+      endDate: iso2,
+      dates: [iso1, iso2],
+      matched: nm[0].trim(),
+      isConsecutive: addDaysToDateString(iso1, 1) === iso2,
+      yearInferred: false,
+      ambiguityWarning,
+      warnings
+    };
+  }
+
+  // 3. Shared-month numeric ranges (4-token, distinct / or . separator: 09–10/01/2027, 9-10.01.2027, 09 & 10/01/2027)
+  RE_SHARED_NUM_RANGE.lastIndex = 0;
+  const snm = RE_SHARED_NUM_RANGE.exec(scanText);
+  if (snm) {
+    const d1 = Number(snm[1]);
+    const sep = snm[2].trim().toLowerCase();
+    const d2 = Number(snm[3]);
+    const month = Number(snm[5]);
+    const yRaw = snm[6];
+    const year = yRaw.length === 2 ? pivotTwoDigitYear(Number(yRaw)) : Number(yRaw);
+
+    const iso1 = buildValidatedDate(year, month, d1);
+    const iso2 = buildValidatedDate(year, month, d2);
+    if (!iso1 || !iso2 || iso2 <= iso1) return null;
+
+    const isConj = sep === '&' || sep === 'and';
+    const isConsecutive = addDaysToDateString(iso1, 1) === iso2;
+    const kind = isConj && !isConsecutive ? 'discrete' : 'range';
+    const ambiguityWarning = d1 <= 12 && d2 <= 12 && month <= 12
+      ? `Numeric range "${snm[0].trim()}" parsed as DMY.`
+      : null;
+
+    return {
+      kind,
+      startDate: iso1,
+      endDate: kind === 'discrete' ? '' : iso2,
+      dates: [iso1, iso2],
+      matched: snm[0].trim(),
+      isConsecutive,
+      yearInferred: false,
+      ambiguityWarning,
+      warnings: ambiguityWarning ? [ambiguityWarning] : []
+    };
+  }
+
+  // 4, 5, 6. Same-month MDY & DMY ranges + conjunction pairs + spelled-out word ranges
+  const trySameMonthMatch = (day1Raw, sepRaw, day2Raw, monthRaw, yearRaw, matchedStr) => {
+    const monthObj = parseMonthToken(monthRaw, { allowOcrFix: true });
+    const d1Obj = parseDayToken(day1Raw, false);
+    const d2Obj = parseDayToken(day2Raw, false);
+    const yearObj = yearRaw ? parseYearToken(yearRaw) : null;
+    if (!monthObj || !d1Obj || !d2Obj || (yearRaw && !yearObj)) return null;
+    if (d2Obj.value <= d1Obj.value) return null;
+
+    let year = yearObj ? yearObj.value : null;
+    let yearInferred = false;
+    const warnings = [];
+    if (year === null) {
+      year = resolveInferredYear(monthObj.value, d1Obj.value);
+      if (year === null) return null;
+      yearInferred = true;
+      warnings.push(`Year missing in "${matchedStr}"; inferred ${year}.`);
+    }
+
+    const iso1 = buildValidatedDate(year, monthObj.value, d1Obj.value);
+    const iso2 = buildValidatedDate(year, monthObj.value, d2Obj.value);
+    if (!iso1 || !iso2 || iso2 <= iso1) return null;
+
+    const sepClean = sepRaw.trim().toLowerCase();
+    const isConj = sepClean === '&' || sepClean === 'and' || sepClean === '/';
+    const isConsecutive = addDaysToDateString(iso1, 1) === iso2;
+    const kind = isConj && !isConsecutive ? 'discrete' : 'range';
+
+    return {
+      kind,
+      startDate: iso1,
+      endDate: kind === 'discrete' ? '' : iso2,
+      dates: [iso1, iso2],
+      matched: matchedStr,
+      isConsecutive,
+      yearInferred,
+      ambiguityWarning: null,
+      warnings
+    };
+  };
+
+  let sm;
+  RE_MDY_SAME_RANGE.lastIndex = 0;
+  while ((sm = RE_MDY_SAME_RANGE.exec(scanText)) !== null) {
+    // Extra check: if year was omitted, ensure the text immediately after the match doesn't violate time/duration guard
+    if (!sm[5]) {
+      const after = scanText.slice(sm.index + sm[0].length);
+      if (/^\s*(?::\d{2}|(?:a\.?m\.?|p\.?m\.?|hrs?|hours?|mins?|minutes?|secs?|seconds?|days?|weeks?|months?|years?|floor|room)\b|%)/i.test(after)) {
+        continue;
+      }
+    }
+    const res = trySameMonthMatch(sm[2], sm[3], sm[4], sm[1], sm[5], sm[0].trim());
+    if (res) return res;
+  }
+
+  RE_DMY_SAME_RANGE.lastIndex = 0;
+  while ((sm = RE_DMY_SAME_RANGE.exec(scanText)) !== null) {
+    const res = trySameMonthMatch(sm[1], sm[2], sm[3], sm[4], sm[5], sm[0].trim());
+    if (res) return res;
+  }
+
+  return null;
 }
 
 /**
@@ -1312,10 +1659,34 @@ export function normalizeEvent(rawEvent, options = {}) {
 
   const rawId = cleanText(src.id);
 
+  // Optional endDate normalization & validation
+  let normalizedEndDate = null;
+  const rawEndDate = src.endDate;
+  if (rawEndDate !== null && rawEndDate !== undefined && String(rawEndDate).trim()) {
+    const endResult = parseFlexibleDate(String(rawEndDate), {
+      refDate,
+      timeZone,
+      numericDateOrder
+    });
+    if (endResult.date) {
+      if (normalizedDate && endResult.date === normalizedDate) {
+        normalizedEndDate = null; // Normalize single-day event
+      } else if (normalizedDate && endResult.date < normalizedDate) {
+        notes.push(`Ignored end date (${endResult.date}) earlier than start date (${normalizedDate}).`);
+        normalizedEndDate = null;
+      } else {
+        normalizedEndDate = endResult.date;
+      }
+    } else {
+      notes.push(`Ignored invalid end date "${String(rawEndDate).trim()}".`);
+    }
+  }
+
   return {
     id: rawId || generateId(),
     title,
     date: normalizedDate,
+    endDate: normalizedEndDate,
     all_day: allDay,
     start_time: allDay ? null : startTime,
     end_time: allDay ? null : endTime,
@@ -1405,6 +1776,7 @@ export function serializeSchemaJson(sourceType, events) {
     id: evt.id,
     title: evt.title,
     date: evt.date || null,
+    endDate: evt.endDate || null,
     all_day: Boolean(evt.all_day),
     start_time: evt.all_day ? null : (evt.start_time || null),
     end_time: evt.all_day ? null : (evt.end_time || null),

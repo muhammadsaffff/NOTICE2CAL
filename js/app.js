@@ -6,7 +6,7 @@
 
 import {
   buildGoogleCalendarUrl,
-  downloadIcsFile,
+  exportIcsFile,
   generateIcsContent,
   generateSingleEventIcs,
   slugifyFilename
@@ -27,6 +27,7 @@ import {
   generateId,
   isValidDateString,
   parseAndNormalizeJson,
+  parseDateRange,
   parseFlexibleDate,
   serializeSchemaJson
 } from './schema.js';
@@ -313,6 +314,33 @@ function renderAllResults() {
       onSmartDateApply: (id, rawDateText) => {
         const target = state.events.find((e) => e.id === id);
         if (!target) return false;
+        const rangeResult = parseDateRange(rawDateText, {
+          timeZone: state.prefs.timeZone,
+          numericDateOrder: state.prefs.numericDateOrder
+        });
+        if (rangeResult) {
+          clearError();
+          if (rangeResult.kind === 'range') {
+            target.date = rangeResult.startDate;
+            target.endDate = rangeResult.endDate;
+            if (rangeResult.warnings.length) {
+              target.confidence_note = rangeResult.warnings.join(' ');
+            }
+            persistWorkspace();
+            renderAllResults();
+            showToast(`Set date range to ${rangeResult.startDate} – ${rangeResult.endDate}`, 'success', 2600);
+            return true;
+          }
+          // Discrete non-consecutive dates (e.g. Jan 9 & 12, 2027)
+          target.date = rangeResult.dates[0];
+          target.endDate = null;
+          target.confidence_note = `Non-consecutive dates detected (${rangeResult.dates.join(', ')}); set first date — duplicate this card for additional dates.`;
+          persistWorkspace();
+          renderAllResults();
+          showToast(`Set start date to ${rangeResult.dates[0]} (non-consecutive dates noted)`, 'warning', 3000);
+          return true;
+        }
+
         const result = parseFlexibleDate(rawDateText, {
           timeZone: state.prefs.timeZone,
           numericDateOrder: state.prefs.numericDateOrder
@@ -322,7 +350,7 @@ function renderAllResults() {
             'Could not parse date',
             result.notes[0] || `Could not parse "${rawDateText}".`,
             [
-              'Try e.g. "22nd of Dec, twenty twenty-six", "Twenty-second December 2026", "22/12/2026", or "Tomorrow".',
+              'Try e.g. "January 9–10, 2027", "22nd of Dec, twenty twenty-six", "22/12/2026", or "Tomorrow".',
               'Impossible dates like "31 February 2026" are rejected automatically.'
             ]
           );
@@ -331,12 +359,18 @@ function renderAllResults() {
         }
         clearError();
         target.date = result.date;
+        target.endDate = null;
         const newNote = result.notes.join(' ').trim();
         if (newNote) target.confidence_note = newNote;
         persistWorkspace();
         renderAllResults();
         showToast(`Set date to ${result.date}`, 'success', 2400);
         return true;
+      },
+      getGoogleCalendarUrl: (id) => {
+        const target = state.events.find((e) => e.id === id);
+        if (!target || !isValidDateString(target.date)) return null;
+        return buildGoogleCalendarUrl(target, state.prefs.timeZone);
       },
       onDismissNote: (id) => {
         const target = state.events.find((e) => e.id === id);
@@ -360,15 +394,18 @@ function renderAllResults() {
       },
       onDownloadIcs: (id) => {
         const target = state.events.find((e) => e.id === id);
-        if (!target) return;
+        if (!target) return Promise.resolve();
         const res = generateSingleEventIcs(target, state.prefs.timeZone);
         if (!res.ics) {
           setError('Missing event date', `"${target.title || 'Untitled Event'}" needs a valid date before exporting .ics.`);
-          return;
+          return Promise.resolve();
         }
         clearError();
-        downloadIcsFile(res.ics, slugifyFilename(target.title));
-        showToast(`Downloaded ${slugifyFilename(target.title)}`, 'success');
+        return exportIcsFile(res.ics, slugifyFilename(target.title), { preferShare: true }).then((outcome) => {
+          if (outcome?.method === 'downloaded') {
+            showToast(`Saved ${outcome.filename} — open it to add to your calendar`, 'success');
+          }
+        });
       },
       onDuplicate: (id) => {
         const idx = state.events.findIndex((e) => e.id === id);
@@ -931,16 +968,17 @@ function wireEventListeners() {
       return;
     }
     clearError();
-    downloadIcsFile(res.ics, 'notice2cal-events.ics');
-    if (res.skippedCount > 0) {
-      showToast(
-        `Exported ${res.exportedCount} event${res.exportedCount === 1 ? '' : 's'} (skipped ${res.skippedCount} missing a date).`,
-        'warning',
-        4500
-      );
-    } else {
-      showToast(`Exported ${res.exportedCount} event${res.exportedCount === 1 ? '' : 's'} to notice2cal-events.ics`, 'success');
-    }
+    exportIcsFile(res.ics, 'notice2cal-events.ics', { preferShare: false }).then(() => {
+      if (res.skippedCount > 0) {
+        showToast(
+          `Exported ${res.exportedCount} event${res.exportedCount === 1 ? '' : 's'} (skipped ${res.skippedCount} missing a date).`,
+          'warning',
+          4500
+        );
+      } else {
+        showToast(`Exported ${res.exportedCount} event${res.exportedCount === 1 ? '' : 's'} to notice2cal-events.ics`, 'success');
+      }
+    });
   });
 
   // Clear All confirm modal

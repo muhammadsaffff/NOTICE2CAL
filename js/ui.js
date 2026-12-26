@@ -4,8 +4,11 @@
  * frosted modals, toasts, banners, and live palette/theme synchronization.
  */
 
+import { isMobileExportDevice } from './calendarExport.js';
 import { formatFileSize, isSafeHttpUrl, isValidDateString, timeToMinutes } from './schema.js';
 import { PALETTE_META } from './state.js';
+
+const DESKTOP_ICS_TIP_KEY = 'notice2cal.desktop_ics_tip_dismissed.v1';
 
 function el(tag, opts = {}) {
   const node = document.createElement(tag);
@@ -255,8 +258,10 @@ function buildEventCard(evt, index, handlers) {
   });
 
   const missingDate = !isValidDateString(evt.date);
+  const effectiveEndDate = isValidDateString(evt.endDate) && evt.date && evt.endDate > evt.date ? evt.endDate : '';
   const hasTimeOrderIssue =
     !evt.all_day &&
+    !effectiveEndDate &&
     evt.start_time &&
     evt.end_time &&
     timeToMinutes(evt.end_time) !== null &&
@@ -322,6 +327,19 @@ function buildEventCard(evt, index, handlers) {
   dateHint.hidden = !missingDate;
   dateWrap.append(dateInput, dateHint);
 
+  const endDateId = `evt-enddate-${evt.id}`;
+  const endDateWrap = el('div', { className: 'field' });
+  endDateWrap.appendChild(el('label', { className: 'field-label', text: 'End Date (optional)', attrs: { for: endDateId } }));
+  const endDateInput = el('input', {
+    className: 'input input-mono',
+    attrs: {
+      id: endDateId,
+      type: 'date',
+      value: effectiveEndDate
+    }
+  });
+  endDateWrap.appendChild(endDateInput);
+
   const allDayId = `evt-allday-${evt.id}`;
   const allDayWrap = el('div', { className: 'field field-checkbox-wrap' });
   const allDayLabel = el('label', { className: 'checkbox-label', attrs: { for: allDayId } });
@@ -361,7 +379,8 @@ function buildEventCard(evt, index, handlers) {
   const syncTimeWarning = () => {
     const s = timeToMinutes(startInput.value);
     const e = timeToMinutes(endInput.value);
-    const bad = !allDayInput.checked && s !== null && e !== null && e <= s;
+    const multiDay = Boolean(endDateInput.value && dateInput.value && endDateInput.value > dateInput.value);
+    const bad = !allDayInput.checked && !multiDay && s !== null && e !== null && e <= s;
     endInput.classList.toggle('input-warning', bad);
     timeWarn.hidden = !bad;
   };
@@ -372,7 +391,29 @@ function buildEventCard(evt, index, handlers) {
     dateInput.classList.toggle('input-warning', missing);
     dateInput.setAttribute('aria-invalid', missing ? 'true' : 'false');
     dateHint.hidden = !missing;
-    handlers.onFieldChange(evt.id, { date: val });
+    if (endDateInput.value && val && endDateInput.value <= val) {
+      endDateInput.value = '';
+      handlers.onFieldChange(evt.id, { date: val, endDate: null });
+    } else {
+      handlers.onFieldChange(evt.id, { date: val });
+    }
+    syncTimeWarning();
+    syncGcalHref?.();
+  });
+
+  endDateInput.addEventListener('change', () => {
+    const val = endDateInput.value || null;
+    if (val && dateInput.value && val < dateInput.value) {
+      endDateInput.value = '';
+      handlers.onFieldChange(evt.id, { endDate: null });
+    } else if (val && dateInput.value && val === dateInput.value) {
+      endDateInput.value = '';
+      handlers.onFieldChange(evt.id, { endDate: null });
+    } else {
+      handlers.onFieldChange(evt.id, { endDate: val });
+    }
+    syncTimeWarning();
+    syncGcalHref?.();
   });
 
   allDayInput.addEventListener('change', () => {
@@ -403,7 +444,7 @@ function buildEventCard(evt, index, handlers) {
     syncTimeWarning();
   });
 
-  scheduleGrid.append(dateWrap, allDayWrap, startWrap, endWrap);
+  scheduleGrid.append(dateWrap, endDateWrap, allDayWrap, startWrap, endWrap);
 
   // Smart flexible date input row
   const smartDateId = `evt-smartdate-${evt.id}`;
@@ -411,7 +452,7 @@ function buildEventCard(evt, index, handlers) {
   smartWrap.appendChild(
     el('label', {
       className: 'field-label',
-      text: 'Type date (words or numbers)',
+      text: 'Type date or range (words or numbers)',
       attrs: { for: smartDateId }
     })
   );
@@ -421,7 +462,7 @@ function buildEventCard(evt, index, handlers) {
     attrs: {
       id: smartDateId,
       type: 'text',
-      placeholder: "e.g., Twenty-second December twenty twenty-six or 22nd Dec '26"
+      placeholder: "e.g., January 9–10, 2027 or 22nd Dec '26"
     }
   });
   const smartApplyBtn = el('button', {
@@ -520,17 +561,67 @@ function buildEventCard(evt, index, handlers) {
   descWrap.appendChild(descInput);
   card.appendChild(descWrap);
 
-  // Card footer actions
+  // Card footer actions: Local .ics primary button FIRST, Google Calendar secondary external link SECOND
   const footer = el('div', { className: 'event-card-footer' });
   const exportActions = el('div', { className: 'btn-group' });
-  const gcalBtn = el('button', { className: 'btn btn-primary btn-sm', attrs: { type: 'button' } });
-  gcalBtn.append(createSvgIcon(ICONS.calendarPlus, 14), el('span', { text: 'Add to Google Calendar' }));
-  gcalBtn.addEventListener('click', () => handlers.onGoogleCalendar(evt.id));
 
-  const icsBtn = el('button', { className: 'btn btn-secondary btn-sm', attrs: { type: 'button' } });
-  icsBtn.append(createSvgIcon(ICONS.download, 14), el('span', { text: 'Download .ics' }));
-  icsBtn.addEventListener('click', () => handlers.onDownloadIcs(evt.id));
-  exportActions.append(gcalBtn, icsBtn);
+  const icsBtn = el('button', {
+    className: 'btn btn-primary btn-sm',
+    attrs: {
+      type: 'button',
+      title: 'Export .ics file to your device calendar',
+      'aria-label': 'Export .ics file to your device calendar'
+    }
+  });
+  icsBtn.append(createSvgIcon(ICONS.download, 14), el('span', { text: 'Export .ics' }));
+  icsBtn.addEventListener('click', () => {
+    if (icsBtn.disabled) return;
+    icsBtn.disabled = true;
+    Promise.resolve(handlers.onDownloadIcs(evt.id)).finally(() => {
+      icsBtn.disabled = false;
+    });
+  });
+
+  const gcalLink = el('a', {
+    className: 'btn btn-secondary btn-sm',
+    attrs: {
+      target: '_blank',
+      rel: 'noopener noreferrer',
+      referrerpolicy: 'no-referrer',
+      title: 'Open in Google Calendar (external link)',
+      'aria-label': 'Open in Google Calendar (external link)'
+    }
+  });
+  gcalLink.append(createSvgIcon(ICONS.calendarPlus, 14), el('span', { text: 'Google Calendar' }));
+
+  const syncGcalHref = () => {
+    const rawGcalUrl = handlers.getGoogleCalendarUrl ? handlers.getGoogleCalendarUrl(evt.id) : null;
+    if (isSafeHttpUrl(rawGcalUrl)) {
+      gcalLink.setAttribute('href', rawGcalUrl.trim());
+      gcalLink.removeAttribute('aria-disabled');
+    } else {
+      gcalLink.removeAttribute('href');
+      gcalLink.setAttribute('aria-disabled', 'true');
+    }
+  };
+  syncGcalHref();
+
+  gcalLink.addEventListener('click', (e) => {
+    if (!gcalLink.getAttribute('href')) {
+      e.preventDefault();
+      handlers.onGoogleCalendar?.(evt.id);
+    }
+  });
+
+  titleInput.addEventListener('input', syncGcalHref);
+  allDayInput.addEventListener('change', syncGcalHref);
+  startInput.addEventListener('change', syncGcalHref);
+  endInput.addEventListener('change', syncGcalHref);
+  venueInput.addEventListener('input', syncGcalHref);
+  urlInput.addEventListener('input', syncGcalHref);
+  descInput.addEventListener('input', syncGcalHref);
+
+  exportActions.append(icsBtn, gcalLink);
 
   const manageActions = el('div', { className: 'btn-group' });
   const dupBtn = el('button', { className: 'btn btn-ghost btn-sm', attrs: { type: 'button' } });
@@ -582,6 +673,50 @@ export function renderResultsPanel(data, handlers) {
   if (rawDrawer && rawPre) {
     rawDrawer.hidden = !hasRaw;
     rawPre.textContent = hasRaw ? data.rawOcrText : '';
+  }
+
+  // Desktop-only one-time dismissible tip near bulk export bar
+  let tipEl = document.getElementById('desktop-ics-tip');
+  let tipDismissed = false;
+  try {
+    tipDismissed = localStorage.getItem(DESKTOP_ICS_TIP_KEY) === '1';
+  } catch {
+    tipDismissed = false;
+  }
+
+  if (hasEvents && !isMobileExportDevice() && !tipDismissed) {
+    if (!tipEl) {
+      tipEl = el('div', {
+        className: 'desktop-export-tip',
+        attrs: { id: 'desktop-ics-tip', role: 'note' }
+      });
+      const tipText = el('span', {
+        className: 'desktop-export-tip-text',
+        text: "Tip: After your first download, enable 'Always open files of this type' in your browser (or set a default app for .ics) for one-click calendar opening."
+      });
+      const dismissBtn = el('button', {
+        className: 'desktop-export-tip-dismiss',
+        attrs: { type: 'button', 'aria-label': 'Dismiss tip' }
+      });
+      dismissBtn.appendChild(createSvgIcon(ICONS.close, 13));
+      dismissBtn.addEventListener('click', () => {
+        try {
+          localStorage.setItem(DESKTOP_ICS_TIP_KEY, '1');
+        } catch {
+          // Ignore storage errors
+        }
+        tipEl?.remove();
+      });
+      tipEl.append(tipText, dismissBtn);
+      const toolbar = section.querySelector('.results-toolbar');
+      if (toolbar && toolbar.parentNode === section) {
+        toolbar.insertAdjacentElement('afterend', tipEl);
+      } else {
+        section.insertBefore(tipEl, list);
+      }
+    }
+  } else if (tipEl) {
+    tipEl.remove();
   }
 }
 
